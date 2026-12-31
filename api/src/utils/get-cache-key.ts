@@ -13,6 +13,23 @@ import { parseRequestUrl } from './parse-request-url.js';
 // Match /flows/trigger/<uuid> and extract the UUID
 const FLOW_TRIGGER_PATTERN = /^\/flows\/trigger\/([0-9a-f-]+)/i;
 
+/**
+ * Whether the request to a `/flows/trigger/<uuid>` endpoint carries query params outside the flow's
+ * `cacheQueryParams` allow-list. Such requests must bypass cache read/write: their response can depend
+ * on params that the cache key intentionally never includes.
+ */
+export function flowTriggerBypassesCache(req: Request): boolean {
+	const path = parseRequestUrl(req.originalUrl).pathname;
+	const flowMatch = path.match(FLOW_TRIGGER_PATTERN);
+
+	if (!flowMatch) return false;
+
+	const flow = getFlowManager().getFlow(flowMatch[1]!);
+	const cacheQueryParams: string[] = toArray(flow?.options?.['cacheQueryParams'] ?? []);
+
+	return Object.keys(req.query ?? {}).some((key) => !cacheQueryParams.includes(key));
+}
+
 export async function getCacheKey(req: Request) {
 	const path = parseRequestUrl(req.originalUrl).pathname;
 	const isGraphQl = path.startsWith('/graphql');

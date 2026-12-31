@@ -6,7 +6,7 @@ import { getDatabase } from '../database/index.js';
 import { getFlowManager } from '../flows.js';
 import { fetchPoliciesIpAccess } from '../permissions/modules/fetch-policies-ip-access/fetch-policies-ip-access.js';
 import { mockEnv } from '../test-utils/env.js';
-import { getCacheKey } from './get-cache-key.js';
+import { flowTriggerBypassesCache, getCacheKey } from './get-cache-key.js';
 import * as getGraphqlQueryUtil from './get-graphql-query-and-variables.js';
 
 vi.mock('../database/index.js');
@@ -318,5 +318,80 @@ describe('get cache key', async () => {
 
 		expect(await getCacheKey(reqWithMatchingIp)).not.toEqual(await getCacheKey(reqWithoutIp));
 		expect(await getCacheKey(reqWithNotMatchingIp)).toEqual(await getCacheKey(reqWithoutIp));
+	});
+});
+
+describe('flow trigger cache bypass', () => {
+	test('skips caching when the request has a param outside cacheQueryParams', async () => {
+		const flowId = '00000000-0000-0000-0000-000000000001';
+
+		vi.mocked(getFlowManager).mockReturnValue({
+			getFlow: vi.fn().mockReturnValue({
+				options: { cacheQueryParams: ['region'] },
+			}),
+		} as any);
+
+		const req: any = {
+			method,
+			originalUrl: `${baseUrl}/flows/trigger/${flowId}?region=us&id=123`,
+			query: { region: 'us', id: '123' },
+			sanitizedQuery: {},
+		};
+
+		expect(await flowTriggerBypassesCache(req)).toBe(true);
+
+		vi.mocked(getFlowManager).mockReturnValue({
+			getFlow: vi.fn().mockReturnValue(undefined),
+		} as any);
+	});
+
+	test('does not skip caching when only allowed params are present', async () => {
+		const flowId = '00000000-0000-0000-0000-000000000001';
+
+		vi.mocked(getFlowManager).mockReturnValue({
+			getFlow: vi.fn().mockReturnValue({
+				options: { cacheQueryParams: ['region'] },
+			}),
+		} as any);
+
+		const req: any = {
+			method,
+			originalUrl: `${baseUrl}/flows/trigger/${flowId}?region=us`,
+			query: { region: 'us' },
+			sanitizedQuery: {},
+		};
+
+		expect(await flowTriggerBypassesCache(req)).toBe(false);
+
+		vi.mocked(getFlowManager).mockReturnValue({
+			getFlow: vi.fn().mockReturnValue(undefined),
+		} as any);
+	});
+
+	test('does not skip caching when no params are present and no allowlist is configured', async () => {
+		const flowId = '00000000-0000-0000-0000-000000000001';
+
+		const req: any = { method, originalUrl: `${baseUrl}/flows/trigger/${flowId}`, sanitizedQuery: {} };
+
+		expect(await flowTriggerBypassesCache(req)).toBe(false);
+	});
+
+	test('skips caching when a param is passed without any allowlist configured', async () => {
+		const flowId = '00000000-0000-0000-0000-000000000001';
+
+		const req: any = {
+			method,
+			originalUrl: `${baseUrl}/flows/trigger/${flowId}?id=123`,
+			query: { id: '123' },
+			sanitizedQuery: {},
+		};
+
+		expect(await flowTriggerBypassesCache(req)).toBe(true);
+	});
+
+	test('does not skip caching for non-flow-trigger URLs', async () => {
+		const req: any = { method, originalUrl: `${restUrl}?custom=foo`, query: { custom: 'foo' }, sanitizedQuery: {} };
+
+		expect(await flowTriggerBypassesCache(req)).toBe(false);
 	});
 });

@@ -7,7 +7,7 @@ import { useLogger } from '../logger/index.js';
 import { ExportService } from '../services/export.js';
 import asyncHandler from '../utils/async-handler.js';
 import { getCacheControlHeader } from '../utils/get-cache-headers.js';
-import { getCacheKey } from '../utils/get-cache-key.js';
+import { flowTriggerBypassesCache, getCacheKey } from '../utils/get-cache-key.js';
 import { stringByteSize } from '../utils/get-string-byte-size.js';
 import { permissionsCacheable } from '../utils/permissions-cacheable.js';
 
@@ -39,6 +39,7 @@ export const respond: RequestHandler = asyncHandler(async (req, res) => {
 			!req.sanitizedQuery.export &&
 			res.locals['cache'] !== false &&
 			exceedsMaxSize === false &&
+			!flowTriggerBypassesCache(req) &&
 			(await permissionsCacheable(
 				req.collection,
 				{
